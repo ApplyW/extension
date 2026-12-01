@@ -1,6 +1,7 @@
 import { blockCompany, hideJob, type HiddenJob, type Settings } from '../shared/storage'
 import { noteHide } from '../shared/metrics'
-import { ensureLanguageDetected, getCachedLanguage } from './language'
+import { ensureLanguageDetected, getCachedLanguage, hasDetectedLanguage } from './language'
+import { isLookupPending } from './jobDescriptionLookup'
 import { getJobDescription } from './jobDescriptions'
 
 // LinkedIn serves job search results from two URLs today (see manifest.config.ts): the
@@ -127,6 +128,108 @@ function renderLanguageBadge(card: HTMLElement, languageCode: string | null): vo
     anchor.appendChild(badge)
   }
   if (badge.textContent !== languageCode) badge.textContent = languageCode
+}
+
+// Keyframes can't be expressed as an inline style, and this is the only animation in the
+// content script, so it carries its own one-line stylesheet rather than earning a file.
+const SPINNER_STYLE_ID = 'applyw-spinner-style'
+
+function ensureSpinnerStyle(): void {
+  if (document.getElementById(SPINNER_STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = SPINNER_STYLE_ID
+  style.textContent = '@keyframes applyw-spin{to{transform:rotate(360deg)}}'
+  document.head.appendChild(style)
+}
+
+function createSpinner(): HTMLSpanElement {
+  ensureSpinnerStyle()
+  const spinner = document.createElement('span')
+  spinner.setAttribute('aria-hidden', 'true')
+  Object.assign(spinner.style, {
+    display: 'inline-block',
+    width: '10px',
+    height: '10px',
+    border: '1.5px solid currentColor',
+    borderTopColor: 'transparent',
+    borderRadius: '50%',
+    opacity: '0.7',
+    animation: 'applyw-spin 0.7s linear infinite'
+  })
+  return spinner
+}
+
+// The language marker on a new-style card, in the same actions row as Hide and Block. The
+// legacy page puts this next to the title instead (see renderLanguageBadge) — that page has
+// a title link to hang it off, and this one has no element for it but the actions row.
+//
+// Three states, because "no badge yet" and "couldn't tell" mean very different things to
+// someone wondering why a job wasn't filtered:
+//   - a spinner while the job's description is queued or in flight
+//   - the two-letter code once detected
+//   - a dash once detection ran and found nothing
+// A job in none of those — unknown, with no lookup coming, because no filter needs one or a
+// guard stopped the queue — gets no badge at all, rather than a spinner that never stops.
+function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, languageCode: string | null): void {
+  // Legacy cards also have a Dismiss button, so the actions row alone doesn't identify the
+  // design — the absence of the legacy container is what does, same test injectActionButtons
+  // uses.
+  if (card.querySelector('.job-card-list__actions-container')) return
+  const actionsContainer = getNewStyleDismissButton(card)?.parentElement
+  if (!actionsContainer) return
+
+  const isDetected = jobId !== null && hasDetectedLanguage(jobId)
+  const isPending = jobId !== null && isLookupPending(jobId)
+  let badge = actionsContainer.querySelector<HTMLElement>(`.${LANGUAGE_BADGE_CLASS}`)
+
+  if (!isDetected && !isPending) {
+    badge?.remove()
+    return
+  }
+
+  if (!badge) {
+    badge = document.createElement('span')
+    badge.className = LANGUAGE_BADGE_CLASS
+    Object.assign(badge.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: '26px',
+      height: '20px',
+      flex: '0 0 auto',
+      marginLeft: '4px',
+      padding: '0 5px',
+      fontSize: '11px',
+      fontWeight: '600',
+      letterSpacing: '0.02em',
+      textTransform: 'uppercase',
+      borderRadius: '2px',
+      border: '1px solid rgba(128, 128, 128, 0.5)',
+      color: 'inherit',
+      opacity: '0.75'
+    })
+    actionsContainer.insertBefore(badge, actionsContainer.firstChild)
+  }
+
+  if (isPending && !isDetected) {
+    const label = 'Detecting this job’s language'
+    if (badge.getAttribute('aria-label') !== label) {
+      badge.setAttribute('aria-label', label)
+      badge.title = label
+      badge.replaceChildren(createSpinner())
+    }
+    return
+  }
+
+  const text = languageCode ?? '–'
+  const label = languageCode
+    ? `Job description detected as "${languageCode}"`
+    : "ApplyW couldn’t detect this job’s language"
+  if (badge.textContent !== text) badge.replaceChildren(text)
+  if (badge.getAttribute('aria-label') !== label) {
+    badge.setAttribute('aria-label', label)
+    badge.title = label
+  }
 }
 
 // The language badge (see renderLanguageBadge) lives *inside* the title link as a child
@@ -467,6 +570,7 @@ export function applyHiddenState(
     detectedLanguage = description ? ensureLanguageDetected(jobId, description) : (getCachedLanguage(jobId) ?? null)
   }
   renderLanguageBadge(card, detectedLanguage)
+  renderNewStyleLanguageBadge(card, jobId, detectedLanguage)
 
   // Only hide on a positive, known mismatch — a job whose language hasn't resolved yet
   // (or couldn't be detected) stays visible rather than being hidden on missing data.
