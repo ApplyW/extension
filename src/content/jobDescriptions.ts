@@ -14,6 +14,17 @@ export function getJobDescription(jobId: string): string | undefined {
   return descriptionsByJobId.get(jobId)
 }
 
+export function hasJobDescription(jobId: string): boolean {
+  return descriptionsByJobId.has(jobId)
+}
+
+// The other way in, used by jobDescriptionLookup.ts on the new-style page where there is no
+// bulk response for pageBridge.ts to observe. Same map on purpose: getJobDescription() stays
+// the single question jobCard.ts asks, whichever page the description came from.
+export function recordJobDescription(jobId: string, description: string): void {
+  descriptionsByJobId.set(jobId, description)
+}
+
 function readBuffer(): void {
   const text = document.getElementById(BUFFER_ELEMENT_ID)?.textContent
   if (!text) return

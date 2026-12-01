@@ -6,7 +6,8 @@ import {
   getSelectedLanguages,
   getSettings
 } from '../shared/storage'
-import { JOB_CARD_SELECTOR, applyHiddenState, injectActionButtons } from './jobCard'
+import { JOB_CARD_SELECTOR, applyHiddenState, getJobId, injectActionButtons } from './jobCard'
+import { queueDescriptionLookups } from './jobDescriptionLookup'
 import { injectFilterToggles } from './filterToggles'
 import { syncLanguageFilter } from './languageFilter'
 import { syncKeywordFilter } from './keywordFilter'
@@ -30,6 +31,12 @@ let hasStoppedForInvalidatedContext = false
 // scan for nothing.
 function isJobSearchPage(): boolean {
   return location.pathname.startsWith('/jobs/search/') || location.pathname.startsWith('/jobs/search-results/')
+}
+
+// The new design, which is the only page that needs descriptions fetched — the legacy page
+// gets them free from pageBridge.ts, off requests LinkedIn was making anyway.
+function isNewStyleSearchPage(): boolean {
+  return location.pathname.startsWith('/jobs/search-results/')
 }
 
 // Reloading/updating the extension severs an already-open tab's connection to chrome.*
@@ -81,14 +88,28 @@ async function scanForCards(): Promise<void> {
   // Without this, one bad card throwing here would abort the whole forEach — silently
   // skipping every card after it *and* the filter-pill injection below, which happens to
   // run after this loop in the same function.
+  const stillShowingJobIds: string[] = []
   document.querySelectorAll<HTMLElement>(JOB_CARD_SELECTOR).forEach((card) => {
     try {
       applyHiddenState(card, hiddenJobIds, blockedCompanies, settings, selectedLanguages, mustIncludeWords, mustExcludeWords)
       injectActionButtons(card)
+      // Only cards still on screen are worth a description — one already hidden for another
+      // reason can't be un-hidden by what its description turns out to say.
+      const jobId = card.style.display === 'none' ? null : getJobId(card)
+      if (jobId) stillShowingJobIds.push(jobId)
     } catch (error) {
       console.error('ApplyW: failed to process a job card', error)
     }
   })
+
+  // The one case where ApplyW makes a request of its own, and only ever this one: the new
+  // design publishes no bulk description response to read, so a language or must-include
+  // filter there has nothing to judge a job by unless it asks. Gated on the user actually
+  // having such a filter set — with neither, nothing is ever requested. See
+  // jobDescriptionLookup.ts for the budget and backoff that bound it.
+  if (isNewStyleSearchPage() && (selectedLanguages.size > 0 || mustIncludeWords.size > 0)) {
+    queueDescriptionLookups(stillShowingJobIds, scheduleRescan)
+  }
   void injectFilterToggles(scheduleRescan)
   syncLanguageFilter(selectedLanguages, scheduleRescan)
   syncKeywordFilter({ include: mustIncludeWords, exclude: mustExcludeWords }, scheduleRescan)
