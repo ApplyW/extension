@@ -13,8 +13,15 @@ import { syncLanguageFilter } from './languageFilter'
 import { syncKeywordFilter } from './keywordFilter'
 import { syncTopCardBlockButton } from './topCardBlockButton'
 import { listenForJobDescriptions } from './jobDescriptions'
+import { primeLanguageCache } from './language'
 
 console.log('ApplyW loaded')
+
+// Languages detected in previous sessions, loaded once. Started here rather than awaited at
+// the call site so it overlaps with everything else, and awaited before the first scan that
+// could queue a lookup: a job whose language is already on record must never be paid for
+// again, and the cache being empty for the first second would do exactly that.
+const languageCacheReady = primeLanguageCache()
 
 let rescanTimer: ReturnType<typeof setTimeout> | undefined
 let domObserver: MutationObserver | undefined
@@ -65,6 +72,8 @@ async function scanForCards(): Promise<void> {
     stopForInvalidatedContext()
     return
   }
+
+  await languageCacheReady
 
   let hiddenJobIds, blockedCompanies, settings, selectedLanguages, mustIncludeWords, mustExcludeWords
   try {
