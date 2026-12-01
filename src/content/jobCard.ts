@@ -1,7 +1,7 @@
 import { blockCompany, hideJob, type HiddenJob, type Settings } from '../shared/storage'
 import { noteHide } from '../shared/metrics'
 import { ensureLanguageDetected, getCachedLanguage, hasDetectedLanguage } from './language'
-import { isLookupPending } from './jobDescriptionLookup'
+import { areLookupsPaused, isLookupPending } from './jobDescriptionLookup'
 import { getJobDescription } from './jobDescriptions'
 
 // LinkedIn serves job search results from two URLs today (see manifest.config.ts): the
@@ -29,6 +29,9 @@ const BLOCK_BUTTON_CLASS = 'applyw-block-button'
 // whole company is the less reversible of the two actions, so it doesn't share the Hide
 // button's neutral treatment.
 const BLOCK_RED = '#ef4444'
+// Amber, not red: a paused lookup is "not yet", not "something is wrong". Same hue as the
+// non-recoverable marker in errorNotice.ts.
+const STALLED_AMBER = '#b4540a'
 // LinkedIn's own per-card "X" dismiss button — aria-label is "Dismiss <job title> job", so
 // matched by prefix rather than the full label. Present, with the same aria-label shape, on
 // both card designs.
@@ -180,9 +183,14 @@ function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, la
 
   const isDetected = jobId !== null && hasDetectedLanguage(jobId)
   const isPending = jobId !== null && isLookupPending(jobId)
+  // A job left unresolved because lookups are paused keeps its badge and turns into a "!".
+  // Removing it would be the worst of the three options: the row looks identical to a job
+  // nobody ever needed to read, so a pause is indistinguishable from the feature not
+  // existing. This says "not done, and here's why" in one character.
+  const isStalled = jobId !== null && !isDetected && !isPending && areLookupsPaused()
   let badge = actionsContainer.querySelector<HTMLElement>(`.${LANGUAGE_BADGE_CLASS}`)
 
-  if (!isDetected && !isPending) {
+  if (!isDetected && !isPending && !isStalled) {
     badge?.remove()
     return
   }
@@ -220,6 +228,25 @@ function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, la
     }
     return
   }
+
+  if (isStalled) {
+    const label = 'Language detection is paused — ApplyW will read this job later'
+    badge.style.color = STALLED_AMBER
+    badge.style.borderColor = STALLED_AMBER
+    badge.style.opacity = '1'
+    if (badge.getAttribute('aria-label') !== label) {
+      badge.setAttribute('aria-label', label)
+      badge.title = label
+      badge.replaceChildren('!')
+    }
+    return
+  }
+
+  // Reset in case this badge was showing the stalled state a moment ago — the element is
+  // reused, so the amber has to be undone explicitly.
+  badge.style.color = 'inherit'
+  badge.style.borderColor = 'rgba(128, 128, 128, 0.5)'
+  badge.style.opacity = '0.75'
 
   const text = languageCode ?? '–'
   const label = languageCode
