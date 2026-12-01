@@ -10,9 +10,10 @@ export default defineManifest(({ mode }) => ({
   // in store search and names the features people actually search for, not just the brand.
   // Hard limits are 75 characters for the name and 132 for the description.
   name: 'ApplyW - LinkedIn Job Language Filter',
-  // Temporary: LinkedIn retired the page the language/keyword controls live on. Restore the
-  // feature claim once they work on /jobs/search-results/.
-  description: 'Clean up LinkedIn Jobs: hide viewed or applied jobs, block companies. LinkedIn changed its site; language & keyword fix in progress.',
+  // Language filtering works again on the page LinkedIn now serves, so the claim is back.
+  // Keyword filtering is deliberately left out: its controls are currently not mounted (see
+  // index.ts), so naming it here would sell something nobody can reach.
+  description: "Clean up LinkedIn Jobs: filter listings by language, hide jobs you've viewed or applied to, and block companies.",
   version: pkg.version,
   homepage_url: 'https://github.com/ApplyW/extension',
   icons: {

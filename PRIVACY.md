@@ -31,6 +31,9 @@ It is bounded on purpose:
 
 - **Only when a filter needs it.** If you have no language filter and no
   required keywords set, ApplyW never makes this request at all.
+- **Only once per listing, ever.** The detected language is saved on your
+  device, so a job ApplyW has already read is never requested again — not in
+  this session, and not in any later one.
 - **Only for jobs still on your screen**, one at a time, never in parallel.
 - **At most 30 lookups in any five minutes**, a limit that survives page
   reloads, and if LinkedIn asks ApplyW to slow down it stops and waits as long
@@ -55,6 +58,10 @@ The following is saved locally in your browser, via the standard
   which filters are actually helping
 - The IDs of listings already counted — up to 5,000, oldest forgotten first — so
   that scrolling the same search twice doesn't count a listing twice
+- The language detected for each listing you've come across, stored as the
+  listing's ID and a two-letter code. This is kept indefinitely on purpose: it
+  is what stops ApplyW ever reading the same listing twice, so the longer you
+  use it the fewer requests it makes
 
 Job description text is never stored. It is read while the page is open, used to
 detect the language and to match your keywords, and discarded when you leave.
