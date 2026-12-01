@@ -10,7 +10,6 @@ import { JOB_CARD_SELECTOR, applyHiddenState, getJobId, injectActionButtons } fr
 import { queueDescriptionLookups } from './jobDescriptionLookup'
 import { injectFilterToggles } from './filterToggles'
 import { syncLanguageFilter } from './languageFilter'
-import { syncKeywordFilter } from './keywordFilter'
 import { syncTopCardBlockButton } from './topCardBlockButton'
 import { listenForJobDescriptions } from './jobDescriptions'
 import { primeLanguageCache } from './language'
@@ -121,7 +120,10 @@ async function scanForCards(): Promise<void> {
   }
   void injectFilterToggles(scheduleRescan)
   syncLanguageFilter(selectedLanguages, scheduleRescan)
-  syncKeywordFilter({ include: mustIncludeWords, exclude: mustExcludeWords }, scheduleRescan)
+  // The Keywords filter is deliberately not shown for now — keywordFilter.ts is still here
+  // and still works, it just isn't mounted. Words already saved continue to hide matching
+  // jobs (applyHiddenState reads them regardless); there's simply no UI to change them
+  // until the feature is finished. Re-mount with syncKeywordFilter to bring it back.
   syncTopCardBlockButton(blockedCompanies, scheduleRescan)
 }
 
