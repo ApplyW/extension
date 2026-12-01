@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { clearHiddenJobs, getBlockedCompanies, getHiddenJobs, unblockCompany, unhideJob, type HiddenJob } from '../shared/storage'
 import { METRICS_URL } from '../shared/site'
+import { JOBS_SEARCH_URL } from '../shared/linkedin'
 import logoUrl from '../assets/applyw-logo.png'
 import pkg from '../../package.json'
 
 const ISSUES_URL = 'https://github.com/ApplyW/extension/issues'
-// LinkedIn redirects the old /jobs/search/ here, so link straight to it.
-const JOBS_SEARCH_URL = 'https://www.linkedin.com/jobs/search-results/'
 // Below this many blocked companies, a filter box is more clutter than it's worth.
 const COMPANY_SEARCH_THRESHOLD = 5
 // How long "Unhide all" stays armed before falling back to its normal label.

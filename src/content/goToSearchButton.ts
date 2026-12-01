@@ -7,8 +7,9 @@
 // does nothing at all outside the exact /jobs/ path (see isTargetPage) — the wider match is
 // only so it's present early enough to notice.
 
+import { JOBS_SEARCH_URL } from '../shared/linkedin'
+
 const BUTTON_ID = 'applyw-go-to-search-button'
-const SEARCH_URL = 'https://www.linkedin.com/jobs/search-results/'
 const SIGNAL = '#1a7bff'
 // The mark's one repeated motif — a small skewed tick — reused here at button scale
 // rather than pulled in from popup.css, which isn't loaded on this page.
@@ -38,7 +39,7 @@ function createTick(): HTMLSpanElement {
 function createButton(): HTMLAnchorElement {
   const link = document.createElement('a')
   link.id = BUTTON_ID
-  link.href = SEARCH_URL
+  link.href = JOBS_SEARCH_URL
   link.title = 'Open the LinkedIn job search page ApplyW filters'
   Object.assign(link.style, {
     position: 'fixed',
