@@ -24,11 +24,17 @@
 // what the page actually receives — so LinkedIn's own request handling is unaffected even
 // if our parsing below is wrong or throws.
 
+import { extractProseFromRsc, jobIdFromRscBody } from './rscProse'
+
 const EVENT_NAME = 'applyw:job-descriptions'
 const BUFFER_ELEMENT_ID = 'applyw-job-descriptions-buffer'
 const JOB_POSTING_TYPE = 'com.linkedin.voyager.dash.jobs.JobPosting'
 
-type ResponseKind = 'default' | 'prefetch'
+// 'rsc' and 'posting' are the new-style page's two sources, and both are free: they only
+// fire when the *user* opens a job, so reading them costs no request of our own. That makes
+// them the one thing that still works while jobDescriptionLookup.ts is paused or backing
+// off — open a job by hand and its language resolves anyway, permanently.
+type ResponseKind = 'default' | 'prefetch' | 'rsc' | 'posting'
 
 interface JobDescription {
   jobId: string
@@ -37,10 +43,18 @@ interface JobDescription {
 
 const allDescriptions = new Map<string, string>()
 
+// The job id lives in the URL path for 'posting', and in the request *body* for 'rsc' —
+// see jobIdFromRscBody. Captured at request time and carried to the response handler.
+const POSTING_URL_RE = /\/voyager\/api\/jobs\/jobPostings\/(\d+)/
+
 function matchResponseKind(url: string): ResponseKind | null {
-  if (!url.includes('/voyager/api/graphql')) return null
-  if (url.includes('JOB_DESCRIPTION_CARD')) return 'default'
-  if (url.includes('jobCardPrefetchQuery')) return 'prefetch'
+  if (url.includes('/voyager/api/graphql')) {
+    if (url.includes('JOB_DESCRIPTION_CARD')) return 'default'
+    if (url.includes('jobCardPrefetchQuery')) return 'prefetch'
+    return null
+  }
+  if (POSTING_URL_RE.test(url)) return 'posting'
+  if (url.includes('rsc-action/actions/component') && url.includes('aboutTheJob')) return 'rsc'
   return null
 }
 
@@ -95,8 +109,22 @@ function publishDescriptions(newOnes: JobDescription[]): void {
   document.dispatchEvent(new CustomEvent(EVENT_NAME))
 }
 
-function handleResponseText(text: string, kind: ResponseKind): void {
+function handleResponseText(text: string, kind: ResponseKind, jobId?: string | null): void {
   try {
+    // The two new-style sources carry one job each, and the id comes from the request
+    // rather than the payload, so they're handled before the GraphQL shapes below.
+    if (kind === 'rsc' || kind === 'posting') {
+      if (!jobId) return
+      const description =
+        kind === 'posting'
+          ? ((JSON.parse(text) as { data?: { description?: { text?: string } } })?.data?.description?.text ?? '')
+          : extractProseFromRsc(text)
+      if (!description) return
+      console.log(`ApplyW: picked up job ${jobId}'s description from LinkedIn's own ${kind} request`)
+      publishDescriptions([{ jobId, description }])
+      return
+    }
+
     const descriptions = extractDescriptions(JSON.parse(text), kind)
     console.log(`ApplyW: ${kind} response yielded ${descriptions.length} job description(s)`)
     publishDescriptions(descriptions)
@@ -119,12 +147,15 @@ const originalFetch = window.fetch
 window.fetch = async function applywFetch(...args: Parameters<typeof fetch>): Promise<Response> {
   const response = await originalFetch.apply(this, args)
   try {
-    const kind = matchResponseKind(requestUrl(args[0]))
+    const url = requestUrl(args[0])
+    const kind = matchResponseKind(url)
     if (kind) {
+      const jobId =
+        kind === 'posting' ? (url.match(POSTING_URL_RE)?.[1] ?? null) : kind === 'rsc' ? jobIdFromRscBody(args[1]?.body) : null
       response
         .clone()
         .text()
-        .then((text) => handleResponseText(text, kind))
+        .then((text) => handleResponseText(text, kind, jobId))
         .catch(() => {})
     }
   } catch {
@@ -139,15 +170,33 @@ window.fetch = async function applywFetch(...args: Parameters<typeof fetch>): Pr
 // (this is what was actually breaking every XHR-based response, silently, until this was
 // caught via a real console error), so 'blob' is read via Blob.text() instead; anything
 // else (arraybuffer, json, document) is skipped rather than guessed at.
-function readXhrBody(xhr: XMLHttpRequest, kind: ResponseKind): void {
+function readXhrBody(xhr: XMLHttpRequest, kind: ResponseKind, jobId: string | null): void {
   if (xhr.responseType === '' || xhr.responseType === 'text') {
-    handleResponseText(xhr.responseText, kind)
+    handleResponseText(xhr.responseText, kind, jobId)
   } else if (xhr.responseType === 'blob' && xhr.response instanceof Blob) {
     xhr.response
       .text()
-      .then((text) => handleResponseText(text, kind))
+      .then((text) => handleResponseText(text, kind, jobId))
       .catch(() => {})
   }
+}
+
+// An RSC request's job id is only visible at send() time, so it's stashed per request
+// object. A WeakMap so a request that never completes can't keep anything alive.
+const rscJobIdByXhr = new WeakMap<XMLHttpRequest, string>()
+
+const originalXhrSend = XMLHttpRequest.prototype.send
+XMLHttpRequest.prototype.send = function applywXhrSend(
+  this: XMLHttpRequest,
+  ...args: Parameters<typeof XMLHttpRequest.prototype.send>
+): void {
+  try {
+    const jobId = jobIdFromRscBody(args[0])
+    if (jobId) rscJobIdByXhr.set(this, jobId)
+  } catch {
+    // Never let a bug here affect the page's own XHR.
+  }
+  originalXhrSend.apply(this, args)
 }
 
 const originalXhrOpen = XMLHttpRequest.prototype.open
@@ -156,16 +205,19 @@ XMLHttpRequest.prototype.open = function applywXhrOpen(
   ...args: Parameters<typeof XMLHttpRequest.prototype.open>
 ): void {
   try {
-    const url = args[1]
-    const kind = matchResponseKind(typeof url === 'string' ? url : url.toString())
-    if (kind)
+    const url = (typeof args[1] === 'string' ? args[1] : args[1].toString()) as string
+    const kind = matchResponseKind(url)
+    if (kind) {
+      const postingJobId = kind === 'posting' ? (url.match(POSTING_URL_RE)?.[1] ?? null) : null
       this.addEventListener('load', () => {
         try {
-          readXhrBody(this, kind)
+          // Read at load time, not open time: an RSC id only exists once send() has run.
+          readXhrBody(this, kind, kind === 'rsc' ? (rscJobIdByXhr.get(this) ?? null) : postingJobId)
         } catch {
           // Never let a bug here surface as an uncaught error on the page.
         }
       })
+    }
   } catch {
     // Never let a bug here affect the page's own XHR.
   }
