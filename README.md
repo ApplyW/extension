@@ -78,9 +78,9 @@ ApplyW makes one request of its own, to LinkedIn and nowhere else: on the newer
 job search page it asks LinkedIn for a job's description, because that page
 never loads descriptions in bulk the way the old one does and the language
 filter has nothing to work from without one. It's skipped entirely unless you
-have a language or required-keyword filter set, runs one job at a time, is
-capped at 30 lookups per five minutes across reloads, and backs off when
-LinkedIn says to.
+have a language or required-keyword filter set, asks about each job only once
+ever, runs one job at a time, and stops when LinkedIn pushes back — waiting at
+least as long as it's asked to, and longer each time it happens.
 Full details: [Privacy Policy](./PRIVACY.md).
 
 ## Status

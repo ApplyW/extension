@@ -94,8 +94,7 @@ before:
   has to go. ApplyW now asks LinkedIn — and only LinkedIn — for a job's
   description on the new page, because that page never loads them in bulk.
   Say so, with the limits: only when a language or required-keyword filter is
-  set, one job at a time, capped per five minutes, and backing off when LinkedIn
-  says to. `PRIVACY.md` already has the wording to follow.
+  set, once per job ever, one at a time, and stopping when LinkedIn pushes back. `PRIVACY.md` already has the wording to follow.
 - **Update the dashboard's host-permission justification in the same sitting.**
   It currently tells reviewers the extension issues no requests of its own. A
   privacy disclosure that contradicts shipped behaviour is the kind of mismatch

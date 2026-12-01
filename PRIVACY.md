@@ -34,10 +34,16 @@ It is bounded on purpose:
 - **Only once per listing, ever.** The detected language is saved on your
   device, so a job ApplyW has already read is never requested again — not in
   this session, and not in any later one.
+- **Not at all when you open the job yourself.** Opening a listing makes
+  LinkedIn load its description anyway; ApplyW reads that one and asks for
+  nothing. This is also what keeps language detection working while it is
+  paused.
 - **Only for jobs still on your screen**, one at a time, never in parallel.
-- **At most 30 lookups in any five minutes**, a limit that survives page
-  reloads, and if LinkedIn asks ApplyW to slow down it stops and waits as long
-  as it's told to.
+- **It stops the moment LinkedIn pushes back.** If LinkedIn asks ApplyW to
+  slow down, it stops and waits at least as long as it is told to — and waits
+  longer each time it happens. If several attempts fail in a row it stops of
+  its own accord for a while rather than keep trying, and it never asks about
+  the same job more than twice.
 
 No part of this leaves LinkedIn. The description that comes back is used to
 detect the job's language, is kept only in memory, and is gone when you close
