@@ -24,10 +24,9 @@ page — no account, no server, no data leaving your browser.
 > Works on LinkedIn's job search results page (`linkedin.com/jobs/search-results/...`).
 > LinkedIn now redirects the older `linkedin.com/jobs/search/...` page there;
 > ApplyW still supports that older page for anyone who gets it. Other LinkedIn
-> job pages aren't supported yet. Hide, Block, and Hide Applied / Hide Viewed
-> work on both pages. The Language filter and the Keyword filter controls exist
-> only on the older page for now: keywords you saved there are still applied to
-> job titles on the new page, and language filtering isn't available on it.
+> job pages aren't supported yet. Every filter works on both pages — the only
+> difference is that Block sits on each job card on the newer design, rather
+> than in the opened job's detail pane.
 
 ## Features
 
@@ -72,6 +71,14 @@ requests exactly one permission (`storage`) beyond reading LinkedIn pages —
 though it only actually reads or changes anything on the job search pages
 above. Hidden jobs, blocked companies, and your filter settings are saved in
 your browser's own extension storage and never sent anywhere.
+
+ApplyW makes one request of its own, to LinkedIn and nowhere else: on the newer
+job search page it asks LinkedIn for a job's description, because that page
+never loads descriptions in bulk the way the old one does and the language
+filter has nothing to work from without one. It's skipped entirely unless you
+have a language or required-keyword filter set, runs one job at a time, is
+capped at 30 lookups per five minutes across reloads, and backs off when
+LinkedIn says to.
 Full details: [Privacy Policy](./PRIVACY.md).
 
 ## Status

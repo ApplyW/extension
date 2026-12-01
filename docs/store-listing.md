@@ -78,6 +78,29 @@ Free, open source, actively developed.
 Not affiliated with or endorsed by LinkedIn.
 ```
 
+## Pending the next release
+
+The text above is what's live, describing 1.0.1. `jobDescriptionLookup.ts` has
+since landed on `main` but isn't published, so none of the following is true for
+anyone yet — make all of it one edit, on the day that release goes out, and not
+before:
+
+- Drop the second `❗` line. The keyword and language filters are no longer
+  unavailable on the new page.
+- Drop "(coming back soon)" from the Keyword filter and Language filter bullets,
+  and move them back up with the other filters.
+- Replace the `NEW IN 1.0.1` section.
+- **In `PRIVACY`, "It makes no network requests of its own" stops being true** and
+  has to go. ApplyW now asks LinkedIn — and only LinkedIn — for a job's
+  description on the new page, because that page never loads them in bulk.
+  Say so, with the limits: only when a language or required-keyword filter is
+  set, one job at a time, capped per five minutes, and backing off when LinkedIn
+  says to. `PRIVACY.md` already has the wording to follow.
+- **Update the dashboard's host-permission justification in the same sitting.**
+  It currently tells reviewers the extension issues no requests of its own. A
+  privacy disclosure that contradicts shipped behaviour is the kind of mismatch
+  that costs a review, and this one would be ours.
+
 ## Keywords
 
 - **In the name, contested head-on** — linkedin job filter, hide applied jobs,

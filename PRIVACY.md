@@ -1,20 +1,44 @@
 # Privacy Policy
 
-_Last updated: September 6, 2026_
+_Last updated: December 1, 2026_
 
 ApplyW is a browser extension that runs entirely on your device. This page
 describes what it does and does not do with your data.
 
 ## Nothing is transmitted
 
-ApplyW has no backend server, no analytics, and no account. It makes no network
-requests of its own, and nothing you do with it is transmitted, sold, or shared —
-not with ApplyW, not with anyone else.
+ApplyW has no backend server, no analytics, and no account. Nothing you do with
+it is transmitted, sold, or shared — not with ApplyW, not with anyone else.
+There is nowhere for your data to go: ApplyW has no server to send it to.
 
 It does read the job listings on the page and save some of what it reads on your
 device. Chrome Web Store policy asks for that to be described even when it never
 leaves your browser, so the two sections below set out exactly what is read and
 what is kept.
+
+### The one request ApplyW makes
+
+On LinkedIn's newer job search results page, and only there, ApplyW asks
+LinkedIn itself for a job's description — the same request LinkedIn's own page
+makes when you open that job, sent to LinkedIn and to nobody else.
+
+It exists because that page, unlike the older one, never loads descriptions in
+bulk, and the language filter has nothing to judge a job by without one. On the
+older page no request is made: the descriptions are already being loaded, and
+ApplyW just reads them.
+
+It is bounded on purpose:
+
+- **Only when a filter needs it.** If you have no language filter and no
+  required keywords set, ApplyW never makes this request at all.
+- **Only for jobs still on your screen**, one at a time, never in parallel.
+- **At most 30 lookups in any five minutes**, a limit that survives page
+  reloads, and if LinkedIn asks ApplyW to slow down it stops and waits as long
+  as it's told to.
+
+No part of this leaves LinkedIn. The description that comes back is used to
+detect the job's language, is kept only in memory, and is gone when you close
+the page.
 
 ## Data storage
 
@@ -59,10 +83,13 @@ ApplyW requests:
   (`.../jobs/search/...` and `.../jobs/search-results/...`), where it reads
   listing content (title, company name, location, description, language) to
   hide, block, and filter listings, and adds its own controls to the page.
-  Reading the full description means observing responses LinkedIn's own page
-  already loads for the listings it shows you; ApplyW never requests anything
-  itself, never alters what LinkedIn receives, and never looks outside those
-  job listings. On every other LinkedIn page — your profile, feed, messages,
+  On the older job search page, reading the full description means observing
+  responses LinkedIn's own page already loads for the listings it shows you. On
+  the newer one there are no such responses, so ApplyW asks LinkedIn for a
+  description itself — within the limits described under "The one request
+  ApplyW makes" above, and only when one of your filters needs it. Either way
+  it never alters what LinkedIn receives, and never looks outside those job
+  listings. On every other LinkedIn page — your profile, feed, messages,
   and so on — ApplyW reads nothing and changes nothing. This all happens
   locally, in your browser; nothing about any page or your activity on it is
   sent to ApplyW or any third party.
