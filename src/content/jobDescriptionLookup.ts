@@ -1,4 +1,6 @@
 import { hasJobDescription, recordJobDescription } from './jobDescriptions'
+import { hasDetectedLanguage } from './language'
+import { reportLookupFailure, type LookupFailure } from './errorNotice'
 
 // Asking LinkedIn for one job's description, on the new-style /jobs/search-results/ page
 // only. This is the single place ApplyW issues a network request of its own, and it exists
@@ -61,10 +63,22 @@ const TAG_NAME_RE = /^[a-z][a-z0-9]{0,5}$/
 const HASHED_CLASSNAME_RE = /^_?[a-f0-9]{6,8}(?:\s+_?[a-f0-9]{6,8})*$/
 const MODULE_ID_RE = /^[a-f0-9]{32}$/
 
+// A single lookup that hangs would stall the whole queue behind it, since these run one at
+// a time — so each one is given a deadline of its own.
+const REQUEST_TIMEOUT_MS = 15 * 1000
+
 type LookupOutcome = 'found' | 'empty' | 'rate-limited' | 'failed'
 
 const queue: string[] = []
+let inFlightJobId: string | null = null
 let isDraining = false
+
+// Whether this job is waiting on, or currently having, its description fetched — what the
+// card badge shows a spinner for. A job that is in neither state and still has no language
+// isn't coming: either no filter needs it, or a guard stopped the queue.
+export function isLookupPending(jobId: string): boolean {
+  return inFlightJobId === jobId || queue.includes(jobId)
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -127,13 +141,17 @@ async function lookUpDescription(jobId: string): Promise<LookupOutcome> {
   // readable here because this runs on linkedin.com itself. Without it the request is
   // rejected, so there's no point making it.
   const csrfToken = document.cookie.match(/JSESSIONID="?([^";]+)"?/)?.[1]
-  if (!csrfToken) return 'failed'
+  if (!csrfToken) {
+    reportLookupFailure('signed-out')
+    return 'failed'
+  }
 
   let response: Response
   try {
     response = await fetch(ABOUT_THE_JOB_URL, {
       method: 'POST',
       credentials: 'include',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         accept: '*/*',
         'content-type': 'application/json',
@@ -150,15 +168,29 @@ async function lookUpDescription(jobId: string): Promise<LookupOutcome> {
         }
       })
     })
-  } catch {
+  } catch (error) {
+    // AbortSignal.timeout rejects with a TimeoutError; anything else here is the network
+    // itself failing. Worth telling them apart: one means LinkedIn is slow or throttling
+    // quietly, the other that they're offline.
+    reportLookupFailure((error as Error)?.name === 'TimeoutError' ? 'timeout' : 'network')
     return 'failed'
   }
 
   if (response.status === 429) {
     await startBackoff(response.headers.get('Retry-After'))
+    reportLookupFailure('rate-limited')
     return 'rate-limited'
   }
-  if (!response.ok) return 'failed'
+  if (response.status === 401 || response.status === 403) {
+    reportLookupFailure('forbidden')
+    return 'failed'
+  }
+  if (!response.ok) {
+    // Most likely LinkedIn changed the endpoint's shape under us — see this file's header
+    // for what to re-check.
+    reportLookupFailure('unexpected')
+    return 'failed'
+  }
 
   const prose = extractProse(await response.text())
   if (!prose) return 'empty'
@@ -181,9 +213,17 @@ async function drainQueue(onDescription: () => void): Promise<void> {
       }
 
       const jobId = queue.shift()
-      if (!jobId || hasJobDescription(jobId)) continue
+      // hasDetectedLanguage covers jobs resolved in an earlier session — the whole point of
+      // persisting the result is that they never cost a second request.
+      if (!jobId || hasJobDescription(jobId) || hasDetectedLanguage(jobId)) continue
 
-      const outcome = await lookUpDescription(jobId)
+      inFlightJobId = jobId
+      let outcome: LookupOutcome
+      try {
+        outcome = await lookUpDescription(jobId)
+      } finally {
+        inFlightJobId = null
+      }
       if (outcome === 'rate-limited') {
         queue.length = 0
         return
@@ -209,7 +249,9 @@ async function drainQueue(onDescription: () => void): Promise<void> {
 // re-run its hidden-state checks.
 export function queueDescriptionLookups(jobIds: string[], onDescription: () => void): void {
   for (const jobId of jobIds) {
-    if (!hasJobDescription(jobId) && !queue.includes(jobId)) queue.push(jobId)
+    if (hasJobDescription(jobId) || hasDetectedLanguage(jobId)) continue
+    if (jobId === inFlightJobId || queue.includes(jobId)) continue
+    queue.push(jobId)
   }
   if (queue.length > 0) void drainQueue(onDescription)
 }
