@@ -4,6 +4,7 @@ const SETTINGS_KEY = 'applyw:settings'
 const SELECTED_LANGUAGES_KEY = 'applyw:selectedLanguages'
 const MUST_INCLUDE_WORDS_KEY = 'applyw:mustIncludeWords'
 const MUST_EXCLUDE_WORDS_KEY = 'applyw:mustExcludeWords'
+const JOB_LANGUAGES_KEY = 'applyw:jobLanguages'
 
 async function getStoredSet(key: string): Promise<Set<string>> {
   const result = await chrome.storage.local.get(key)
@@ -127,4 +128,29 @@ export async function getMustExcludeWords(): Promise<Set<string>> {
 
 export async function setMustExcludeWords(words: Set<string>): Promise<void> {
   await chrome.storage.local.set({ [MUST_EXCLUDE_WORDS_KEY]: Array.from(words) })
+}
+
+// The detected language of every job seen so far, kept permanently. This is a cache with
+// teeth: on the new-style page each detection costs a request against a small budget (see
+// jobDescriptionLookup.ts), so a job whose language is already recorded is never fetched
+// again, in this session or any later one.
+//
+// `null` is a real, meaningful value — "looked at this one, couldn't tell". It has to be
+// distinguishable from "not looked at yet", which is the key being absent; collapse the two
+// and every undetectable job gets re-fetched forever, which is exactly what the budget
+// can't afford.
+//
+// Unbounded on purpose, and affordable: an entry is a numeric id and a two-letter code,
+// about 20 bytes, against the 10 MB `chrome.storage.local` ceiling. Writes are buffered by
+// language.ts rather than issued per job, since the whole map is rewritten each time.
+export type JobLanguages = Record<string, string | null>
+
+export async function getJobLanguages(): Promise<JobLanguages> {
+  const result = await chrome.storage.local.get(JOB_LANGUAGES_KEY)
+  const stored: unknown = result[JOB_LANGUAGES_KEY]
+  return stored !== null && typeof stored === 'object' ? (stored as JobLanguages) : {}
+}
+
+export async function saveJobLanguages(languages: JobLanguages): Promise<void> {
+  await chrome.storage.local.set({ [JOB_LANGUAGES_KEY]: languages })
 }
