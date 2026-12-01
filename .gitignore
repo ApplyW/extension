@@ -147,3 +147,8 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Local working files — store listing copy, privacy disclosures, release drafts,
+# investigation notes. Deliberately not tracked: store and privacy text is kept out
+# of git, and the rest is scratch.
+/.local/
