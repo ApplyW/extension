@@ -148,8 +148,8 @@ observeJobList()
 // full DOM scans and storage reads, triggered by ApplyW's own writes.
 const BOOKKEEPING_KEYS = new Set([
   'applyw:jobLanguages',
-  'applyw:lookupTimestamps',
   'applyw:lookupBackoffUntil',
+  'applyw:lookupBackoffLevel',
   'applyw:metricCounts',
   'applyw:metricWordCounts',
   'applyw:metricSeenJobIds'

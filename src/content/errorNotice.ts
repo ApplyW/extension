@@ -24,7 +24,7 @@ export type LookupFailure =
   | 'network'
   | 'signed-out'
   | 'unexpected'
-  | 'paused-budget'
+  | 'paused-errors'
   | 'paused-backoff'
 
 // What each failure actually means for the user, in their terms rather than the protocol's.
@@ -54,12 +54,12 @@ const MESSAGES: Record<LookupFailure, { text: string; recoverable: boolean }> = 
     text: "LinkedIn returned something ApplyW didn't understand, so language detection has stopped. This usually means LinkedIn changed their site and ApplyW needs an update.",
     recoverable: false
   },
-  'paused-budget': {
-    text: 'ApplyW has read as many job descriptions as it allows itself in five minutes, so language detection has paused. It picks up again shortly — jobs it already read stay filtered.',
+  'paused-errors': {
+    text: 'Several attempts to read job descriptions failed in a row, so ApplyW has stopped trying for a while rather than keep hammering LinkedIn. It tries again later; jobs it already read stay filtered.',
     recoverable: true
   },
   'paused-backoff': {
-    text: 'Language detection is paused because LinkedIn asked ApplyW to slow down. It resumes on its own — jobs it already read stay filtered.',
+    text: 'Language detection is paused because LinkedIn asked ApplyW to slow down. It resumes on its own, and waits longer each time this happens — jobs it already read stay filtered.',
     recoverable: true
   }
 }
