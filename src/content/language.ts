@@ -45,6 +45,18 @@ export function hasDetectedLanguage(jobId: string): boolean {
   return languageCache.has(jobId)
 }
 
+// Records that a job was asked about and produced nothing worth detecting on, so it is
+// never requested again. Detection returning null already records itself (see below); this
+// is the other way to end up with no language — the request came back with no usable prose,
+// so detection never even ran. Both must be remembered, or the job is re-queued on every
+// rescan and quietly eats the lookup budget forever.
+export function recordUndetectableLanguage(jobId: string): void {
+  if (languageCache.has(jobId)) return
+  languageCache.set(jobId, null)
+  pending[jobId] = null
+  scheduleFlush()
+}
+
 async function flush(): Promise<void> {
   flushTimer = undefined
   const batch = pending

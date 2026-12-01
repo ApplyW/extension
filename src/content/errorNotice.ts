@@ -17,7 +17,15 @@ const SIGNAL = '#1a7bff'
 const WARN = '#b4540a'
 const SHEAR = 'skewX(-18deg)'
 
-export type LookupFailure = 'rate-limited' | 'forbidden' | 'timeout' | 'network' | 'signed-out' | 'unexpected'
+export type LookupFailure =
+  | 'rate-limited'
+  | 'forbidden'
+  | 'timeout'
+  | 'network'
+  | 'signed-out'
+  | 'unexpected'
+  | 'paused-budget'
+  | 'paused-backoff'
 
 // What each failure actually means for the user, in their terms rather than the protocol's.
 // `recoverable` ones resolve on their own and say so; the rest are worth reporting.
@@ -45,6 +53,14 @@ const MESSAGES: Record<LookupFailure, { text: string; recoverable: boolean }> = 
   unexpected: {
     text: "LinkedIn returned something ApplyW didn't understand, so language detection has stopped. This usually means LinkedIn changed their site and ApplyW needs an update.",
     recoverable: false
+  },
+  'paused-budget': {
+    text: 'ApplyW has read as many job descriptions as it allows itself in five minutes, so language detection has paused. It picks up again shortly — jobs it already read stay filtered.',
+    recoverable: true
+  },
+  'paused-backoff': {
+    text: 'Language detection is paused because LinkedIn asked ApplyW to slow down. It resumes on its own — jobs it already read stay filtered.',
+    recoverable: true
   }
 }
 

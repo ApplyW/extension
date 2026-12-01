@@ -141,8 +141,26 @@ observeJobList()
 
 // Re-apply hidden state when the popup edits blocked companies / hidden jobs (e.g.
 // unblocking a company), so the page reflects it without needing a reload.
-chrome.storage.onChanged.addListener((_changes, areaName) => {
-  if (areaName === 'local') scheduleRescan()
+// Keys that are ApplyW's own bookkeeping rather than anything the page renders from.
+// Without this exclusion the extension feeds itself: every description lookup writes its
+// timestamp, every detected language gets flushed, and each of those fires this listener,
+// which schedules a rescan, which re-queues lookups, which write again. A tight loop of
+// full DOM scans and storage reads, triggered by ApplyW's own writes.
+const BOOKKEEPING_KEYS = new Set([
+  'applyw:jobLanguages',
+  'applyw:lookupTimestamps',
+  'applyw:lookupBackoffUntil',
+  'applyw:metricCounts',
+  'applyw:metricWordCounts',
+  'applyw:metricSeenJobIds'
+])
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return
+  // A change that touches nothing but bookkeeping changes nothing on screen. Anything else
+  // — the popup unhiding a job, a filter being applied — still rescans immediately.
+  if (Object.keys(changes).every((key) => BOOKKEEPING_KEYS.has(key))) return
+  scheduleRescan()
 })
 
 // Rescans when pageBridge.ts (a MAIN-world script) hands over a job's full description,

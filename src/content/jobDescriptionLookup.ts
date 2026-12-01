@@ -1,5 +1,5 @@
 import { hasJobDescription, recordJobDescription } from './jobDescriptions'
-import { hasDetectedLanguage } from './language'
+import { hasDetectedLanguage, recordUndetectableLanguage } from './language'
 import { reportLookupFailure, type LookupFailure } from './errorNotice'
 
 // Asking LinkedIn for one job's description, on the new-style /jobs/search-results/ page
@@ -110,12 +110,18 @@ async function readGuardState(): Promise<{ timestamps: number[]; backoffUntil: n
   const rawTimestamps: unknown = stored[TIMESTAMPS_KEY]
   const rawBackoff: unknown = stored[BACKOFF_KEY]
   const now = Date.now()
+  const backoffUntil = typeof rawBackoff === 'number' ? rawBackoff : 0
+  // Cleared once it's in the past rather than left lying around: a stale value is
+  // indistinguishable from an active one at a glance, and this key is the first thing to
+  // suspect when detection seems dead for no reason.
+  const hasExpired = backoffUntil !== 0 && now >= backoffUntil
+  if (hasExpired) void chrome.storage.local.remove(BACKOFF_KEY)
   return {
     // Only the current window is kept, so the stored list can't grow without bound.
     timestamps: (Array.isArray(rawTimestamps) ? (rawTimestamps as number[]) : []).filter(
       (at) => now - at < WINDOW_MS
     ),
-    backoffUntil: typeof rawBackoff === 'number' ? rawBackoff : 0
+    backoffUntil: hasExpired ? 0 : backoffUntil
   }
 }
 
@@ -192,13 +198,26 @@ async function lookUpDescription(jobId: string): Promise<LookupOutcome> {
     return 'failed'
   }
 
-  const prose = extractProse(await response.text())
-  if (!prose) return 'empty'
+  const payload = await response.text()
+  const prose = extractProse(payload)
+  if (!prose) {
+    // Logged with both sizes because the two causes look identical from outside: LinkedIn
+    // returning nothing for this job, versus extractProse's heuristics rejecting a payload
+    // that did contain the description. A large payload here means the filters need tuning
+    // against a real sample.
+    console.warn(`ApplyW: no description text found for job ${jobId} (payload ${payload.length} chars)`)
+    // Remembered, not just reported. Without this the job keeps no language, the next
+    // rescan re-queues it, and a handful of jobs that return nothing usable spend the whole
+    // five-minute budget retrying themselves — which looks exactly like detection stopping
+    // dead after the first screenful.
+    recordUndetectableLanguage(jobId)
+    return 'empty'
+  }
   recordJobDescription(jobId, prose)
   return 'found'
 }
 
-async function drainQueue(onDescription: () => void): Promise<void> {
+async function drainQueue(onQueueChanged: () => void): Promise<void> {
   if (isDraining) return
   isDraining = true
   try {
@@ -207,8 +226,23 @@ async function drainQueue(onDescription: () => void): Promise<void> {
       // The queue is dropped rather than held when a guard stops us: whatever is still on
       // screen gets re-queued by the next rescan, and a backlog saved up across a half-hour
       // backoff would fire as exactly the burst the backoff exists to prevent.
-      if (Date.now() < backoffUntil || timestamps.length >= MAX_LOOKUPS_PER_WINDOW) {
+      //
+      // Both exits report. These are the only two ways detection can stop without a single
+      // request having failed, so staying quiet here produced the worst possible symptom:
+      // badges that never resolve, a filter that silently stops filtering, and nothing at
+      // all in the console to explain it.
+      if (Date.now() < backoffUntil) {
+        reportLookupFailure('paused-backoff')
         queue.length = 0
+        // Re-render so the jobs that were queued drop their spinner instead of appearing
+        // to still be loading something that is no longer coming.
+        onQueueChanged()
+        return
+      }
+      if (timestamps.length >= MAX_LOOKUPS_PER_WINDOW) {
+        reportLookupFailure('paused-budget')
+        queue.length = 0
+        onQueueChanged()
         return
       }
 
@@ -226,6 +260,7 @@ async function drainQueue(onDescription: () => void): Promise<void> {
       }
       if (outcome === 'rate-limited') {
         queue.length = 0
+        onQueueChanged()
         return
       }
 
@@ -234,7 +269,10 @@ async function drainQueue(onDescription: () => void): Promise<void> {
       timestamps.push(Date.now())
       await chrome.storage.local.set({ [TIMESTAMPS_KEY]: timestamps })
 
-      if (outcome === 'found') onDescription()
+      // Fired on every outcome, not just a hit: the card's badge reflects whether a lookup
+      // is still pending, so "this one came back with nothing" has to repaint too, or it
+      // spins forever.
+      onQueueChanged()
       await sleep(SPACING_MIN_MS + Math.random() * (SPACING_MAX_MS - SPACING_MIN_MS))
     }
   } finally {
@@ -245,13 +283,15 @@ async function drainQueue(onDescription: () => void): Promise<void> {
 // Queues the jobs whose descriptions a filter currently needs and starts working through
 // them, one at a time. Safe to call on every rescan: jobs already known, or already queued,
 // are skipped, and a drain already in progress keeps the new arrivals rather than starting a
-// second one. `onDescription` fires after each description actually lands, so the caller can
+// second one. `onQueueChanged` fires after every lookup and whenever the queue is dropped —
+// not only on a hit — because a card's badge shows whether a lookup is still pending, and a
+// job that came back empty would otherwise spin forever. The caller uses it to
 // re-run its hidden-state checks.
-export function queueDescriptionLookups(jobIds: string[], onDescription: () => void): void {
+export function queueDescriptionLookups(jobIds: string[], onQueueChanged: () => void): void {
   for (const jobId of jobIds) {
     if (hasJobDescription(jobId) || hasDetectedLanguage(jobId)) continue
     if (jobId === inFlightJobId || queue.includes(jobId)) continue
     queue.push(jobId)
   }
-  if (queue.length > 0) void drainQueue(onDescription)
+  if (queue.length > 0) void drainQueue(onQueueChanged)
 }
