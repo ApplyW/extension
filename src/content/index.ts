@@ -130,7 +130,8 @@ async function scanForCards(): Promise<void> {
       // already settles the language makes the request pointless — unless must-include words
       // are set, which can only ever be checked against the description itself.
       const jobId = card.style.display === 'none' ? null : getJobId(card)
-      if (jobId && (mustIncludeWords.size > 0 || getTitleLanguage(card) === null)) needDescriptionJobIds.push(jobId)
+      const isSettledByTitle = settings.detectLanguageFromTitle && getTitleLanguage(card) !== null
+      if (jobId && (mustIncludeWords.size > 0 || !isSettledByTitle)) needDescriptionJobIds.push(jobId)
     } catch (error) {
       console.error('ApplyW: failed to process a job card', error)
     }

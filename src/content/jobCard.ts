@@ -624,7 +624,7 @@ export function applyHiddenState(
     const description = getJobDescription(jobId)
     descriptionLanguage = description ? ensureLanguageDetected(jobId, description) : (getCachedLanguage(jobId) ?? null)
   }
-  const titleLanguage = descriptionLanguage ? null : getTitleLanguage(card)
+  const titleLanguage = descriptionLanguage || !settings.detectLanguageFromTitle ? null : getTitleLanguage(card)
   const detectedLanguage = descriptionLanguage ?? titleLanguage
   renderLanguageBadge(card, detectedLanguage)
   renderNewStyleLanguageBadge(card, jobId, detectedLanguage, titleLanguage !== null)

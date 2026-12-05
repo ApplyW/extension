@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { clearHiddenJobs, getBlockedCompanies, getHiddenJobs, unblockCompany, unhideJob, type HiddenJob } from '../shared/storage'
+import {
+  clearHiddenJobs,
+  getBlockedCompanies,
+  getHiddenJobs,
+  getSettings,
+  setSetting,
+  unblockCompany,
+  unhideJob,
+  type HiddenJob
+} from '../shared/storage'
 import { METRICS_URL } from '../shared/site'
 import { JOBS_SEARCH_URL } from '../shared/linkedin'
 import logoUrl from '../assets/applyw-logo.png'
@@ -57,6 +66,16 @@ function ChartIcon() {
   )
 }
 
+// An "i" built from two flat blocks — the mark has no curves, so neither does this, which
+// rules out the usual circled glyph.
+function InfoIcon() {
+  return (
+    <svg className="icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M10.5 3h3v3h-3zM10.5 9h3v12h-3z" />
+    </svg>
+  )
+}
+
 // Drawn to the monogram's geometry rather than a stock bug glyph: straight segments only,
 // flat (default `butt`) stroke ends, no curves or rounded caps anywhere.
 function BugIcon() {
@@ -92,11 +111,13 @@ export function Popup() {
   // popup open, separately from the storage-backed state above, so it doesn't need to
   // re-run after unrelated actions like unblocking a company.
   const [isOnJobsSearchPage, setIsOnJobsSearchPage] = useState(false)
+  const [isTitleDetectionOn, setIsTitleDetectionOn] = useState(true)
 
   const reload = useCallback(async () => {
-    const [companies, jobs] = await Promise.all([getBlockedCompanies(), getHiddenJobs()])
+    const [companies, jobs, settings] = await Promise.all([getBlockedCompanies(), getHiddenJobs(), getSettings()])
     setBlockedCompanies(Array.from(companies).sort())
     setHiddenJobs(jobs)
+    setIsTitleDetectionOn(settings.detectLanguageFromTitle)
     setIsLoading(false)
   }, [])
 
@@ -119,6 +140,13 @@ export function Popup() {
     const timer = setTimeout(() => setIsConfirmingUnhideAll(false), CONFIRM_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [isConfirmingUnhideAll])
+
+  // The open LinkedIn tab rescans on the storage change, so the switch takes effect there
+  // immediately — no reload needed.
+  const handleToggleTitleDetection = (next: boolean): void => {
+    setIsTitleDetectionOn(next)
+    void setSetting('detectLanguageFromTitle', next)
+  }
 
   const handleOpenJobsSearch = (): void => {
     void chrome.tabs.create({ url: JOBS_SEARCH_URL })
@@ -327,6 +355,30 @@ export function Popup() {
                 <ChartIcon />
               </a>
             )}
+          </div>
+        )}
+
+        {/* Under the tally rather than in a settings screen: it's the only setting the
+            popup has, and it changes what that number counts. */}
+        {!isLoading && (
+          <div className="setting-row">
+            <label className="setting">
+              <input
+                type="checkbox"
+                checked={isTitleDetectionOn}
+                onChange={(event) => handleToggleTitleDetection(event.target.checked)}
+              />
+              Guess language from job titles
+            </label>
+            <span className="hint">
+              <button type="button" className="hint-trigger" aria-label="About guessing from titles" aria-describedby="title-hint">
+                <InfoIcon />
+              </button>
+              <span role="tooltip" id="title-hint" className="hint-bubble">
+                A clearly non-English title sorts a job instantly, without fetching its description. English titles
+                are always checked. Turn off if titles where you search are misleading.
+              </span>
+            </span>
           </div>
         )}
       </section>

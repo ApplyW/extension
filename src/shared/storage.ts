@@ -78,9 +78,13 @@ export const unblockCompany = (normalizedCompanyName: string): Promise<void> =>
 export interface Settings {
   hideApplied: boolean
   hideViewed: boolean
+  // Whether a clearly non-English job title may decide a listing's language on its own
+  // (see titleLanguage.ts). On by default: it saves most requests. A user can switch it off
+  // where titles mislead — then every listing is judged by its description instead.
+  detectLanguageFromTitle: boolean
 }
 
-const DEFAULT_SETTINGS: Settings = { hideApplied: false, hideViewed: false }
+const DEFAULT_SETTINGS: Settings = { hideApplied: false, hideViewed: false, detectLanguageFromTitle: true }
 
 export async function getSettings(): Promise<Settings> {
   const result = await chrome.storage.local.get(SETTINGS_KEY)

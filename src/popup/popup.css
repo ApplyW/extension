@@ -159,6 +159,82 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The popup's one setting, set in the tally's quiet voice so it doesn't compete with the
+   hero action above it. */
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--aw-mute);
+  cursor: pointer;
+}
+
+.setting input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--aw-signal);
+  cursor: pointer;
+}
+
+.hint {
+  position: relative;
+  display: inline-flex;
+}
+
+.hint-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--aw-radius);
+  background: transparent;
+  color: var(--aw-mute);
+  cursor: help;
+}
+
+.hint-trigger:hover,
+.hint-trigger:focus-visible {
+  color: var(--aw-signal);
+  background: var(--aw-recess);
+}
+
+/* Anchored to the trigger's right edge so it opens back over the label and stays inside
+   the 360px popup, whose hero padding would otherwise clip it. Shown on hover and on
+   keyboard focus alike, and with no fade — the popup keeps motion to its one screen
+   transition. */
+.hint-bubble {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -4px;
+  z-index: 10;
+  width: 220px;
+  padding: 8px 10px;
+  border-radius: var(--aw-radius);
+  background: var(--aw-surface);
+  box-shadow: 0 0 0 1px var(--aw-rule), 0 4px 14px rgba(15, 23, 42, 0.14);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--aw-text);
+  visibility: hidden;
+}
+
+.hint:hover .hint-bubble,
+.hint-trigger:focus-visible + .hint-bubble {
+  visibility: visible;
+}
+
 /* Given the same footprint and cut as the primary button it replaces, so the hero doesn't
    collapse into a bare line of text when you're already on the jobs page. Soft fill reads
    as passive state, the button's solid fill as an action. */
