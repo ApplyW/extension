@@ -1,7 +1,7 @@
 import { blockCompany, hideJob, type HiddenJob, type Settings } from '../shared/storage'
 import { noteHide } from '../shared/metrics'
 import { ensureLanguageDetected, getCachedLanguage, hasDetectedLanguage } from './language'
-import { areLookupsPaused, isLookupPending } from './jobDescriptionLookup'
+import { areLookupsPaused, getLookupDuration, isLookupPending } from './jobDescriptionLookup'
 import { detectLanguageFromTitle } from './titleLanguage'
 import { getJobDescription } from './jobDescriptions'
 
@@ -628,6 +628,7 @@ export function applyHiddenState(
   const detectedLanguage = descriptionLanguage ?? titleLanguage
   renderLanguageBadge(card, detectedLanguage)
   renderNewStyleLanguageBadge(card, jobId, detectedLanguage, titleLanguage !== null)
+  if (jobId) noteResolution(jobId, getJobTitle(card), descriptionLanguage, titleLanguage)
 
   // Only hide on a positive, known mismatch — a job whose language hasn't resolved yet
   // (or couldn't be detected) stays visible rather than being hidden on missing data.
@@ -642,6 +643,25 @@ export function applyHiddenState(
   // when reused for a job that isn't hidden/blocked.
   card.style.display = isHidden ? 'none' : ''
 
+  if (jobId) {
+    const reasons: string[] = []
+    if (isHiddenJob) reasons.push('hidden by you')
+    if (isBlockedCompany) reasons.push(`blocked company "${companyName}"`)
+    if (isHiddenApplied) reasons.push('already applied (Hide Applied is on)')
+    if (isHiddenViewed) reasons.push('already viewed (Hide Viewed is on)')
+    if (isHiddenByLanguage) {
+      reasons.push(
+        `language "${detectedLanguage}" from the ${titleLanguage !== null ? 'title' : 'description'}` +
+          ` is not one of the selected [${Array.from(selectedLanguages).join(', ')}]`
+      )
+    }
+    if (keywords.reason === 'excludedWord') reasons.push(`contains excluded word(s): ${keywords.matchedWords.join(', ')}`)
+    if (keywords.reason === 'missingWord') {
+      reasons.push(`contains none of the required words: ${Array.from(mustIncludeWords).join(', ')}`)
+    }
+    logVisibilityChange(jobId, getJobTitle(card), reasons)
+  }
+
   // Exactly one reason per job, most deliberate first — see PRIMARY_REASON_ORDER in
   // metrics.ts. noteHide() ignores a job it has already counted, so calling it on every
   // rescan is safe.
@@ -654,4 +674,72 @@ export function applyHiddenState(
     else if (isHiddenApplied) noteHide(jobId, 'applied')
     else if (isHiddenViewed) noteHide(jobId, 'viewed')
   }
+}
+
+// --- Console diagnostics -----------------------------------------------------------------
+//
+// applyHiddenState runs for every card on every rescan, so everything below logs only on a
+// change — never once per pass, which would bury the console in repeats.
+
+// Why each job is currently hidden, as last logged: logged when a job is hidden, hidden for
+// a different reason, or shown again.
+const loggedHideReasons = new Map<string, string>()
+
+function logVisibilityChange(jobId: string, title: string | null, reasons: string[]): void {
+  const verdict = reasons.join('; ')
+  const previous = loggedHideReasons.get(jobId)
+  if (verdict === (previous ?? '')) return
+
+  const label = `job ${jobId}${title ? ` "${title}"` : ''}`
+  if (verdict) {
+    loggedHideReasons.set(jobId, verdict)
+    console.log(`ApplyW: hiding ${label} — ${verdict}`)
+  } else {
+    loggedHideReasons.delete(jobId)
+    console.log(`ApplyW: showing ${label} again — no filter hides it any more`)
+  }
+}
+
+// When this page first saw each job, so "resolved in N ms" means time from the card
+// appearing to its language being known — what the user actually waits for.
+const firstSeenAt = new Map<string, number>()
+type ResolutionSource = 'title' | 'description'
+const loggedResolutions = new Map<string, ResolutionSource>()
+
+// Logs once when a job's language becomes known, saying how. A title answer can later be
+// replaced by a description (opening the job, say), so that is logged once more; a
+// description answer is final.
+function noteResolution(jobId: string, title: string | null, descriptionLanguage: string | null, titleLanguage: string | null): void {
+  if (!firstSeenAt.has(jobId)) firstSeenAt.set(jobId, performance.now())
+
+  const source: ResolutionSource | null =
+    descriptionLanguage !== null
+      ? 'description'
+      : titleLanguage !== null
+        ? 'title'
+        : hasDetectedLanguage(jobId)
+          ? 'description'
+          : null
+  if (!source) return
+  const previous = loggedResolutions.get(jobId)
+  if (previous === 'description' || previous === source) return
+  loggedResolutions.set(jobId, source)
+
+  const ms = Math.round(performance.now() - (firstSeenAt.get(jobId) ?? performance.now()))
+  const language = descriptionLanguage ?? titleLanguage ?? 'unknown'
+  const label = `job ${jobId}${title ? ` "${title}"` : ''}`
+
+  let how: string
+  if (source === 'title') {
+    how = 'from the title — no request needed'
+  } else {
+    const chars = getJobDescription(jobId)?.length
+    const requestMs = getLookupDuration(jobId)
+    const size = chars === undefined ? '' : `, ${chars} chars`
+    if (requestMs !== undefined) how = `from the description, fetched by ApplyW (request ${requestMs} ms${size})`
+    else if (chars !== undefined) how = `from the description, read from LinkedIn's own response (no request${size})`
+    else how = 'remembered from an earlier visit — no request needed'
+  }
+  const replaced = previous === 'title' ? ' (replacing the title-based answer)' : ''
+  console.log(`ApplyW: resolved ${label} as "${language}" ${how} in ${ms} ms${replaced}`)
 }

@@ -106,6 +106,5 @@ export function ensureLanguageDetected(jobId: string, description: string): stri
   // Recorded even when it's null, so this job is never paid for a second time.
   pending[jobId] = language
   scheduleFlush()
-  console.log(`ApplyW: detected "${language ?? 'unknown'}" for job ${jobId} (${description.length} chars)`)
   return language
 }

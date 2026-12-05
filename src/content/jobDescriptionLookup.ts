@@ -109,6 +109,15 @@ export function areLookupsPaused(): boolean {
   return isPaused
 }
 
+// How long each lookup's request took, for the console's per-job resolution line — and its
+// presence is how that line knows a description was fetched by ApplyW rather than read off
+// LinkedIn's own traffic.
+const lookupDurations = new Map<string, number>()
+
+export function getLookupDuration(jobId: string): number | undefined {
+  return lookupDurations.get(jobId)
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -355,10 +364,12 @@ async function drainQueue(onQueueChanged: () => void): Promise<void> {
 
       inFlightJobId = jobId
       let outcome: LookupOutcome
+      const startedAt = performance.now()
       try {
         outcome = await lookUpDescription(jobId, level)
       } finally {
         inFlightJobId = null
+        lookupDurations.set(jobId, Math.round(performance.now() - startedAt))
       }
       if (outcome === 'rate-limited') {
         queue.length = 0

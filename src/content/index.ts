@@ -14,7 +14,9 @@ import { syncTopCardBlockButton } from './topCardBlockButton'
 import { listenForJobDescriptions } from './jobDescriptions'
 import { primeLanguageCache } from './language'
 
-console.log('ApplyW loaded')
+// Version and id included so two installed copies (a dev build next to the store one) are
+// obvious at a glance — they fight over the same cards and look exactly like a bug.
+console.log(`ApplyW: loaded v${chrome.runtime.getManifest().version} (${chrome.runtime.id})`)
 
 // The Keywords panel isn't mounted while it's reworked, and its rules are switched off with
 // it. Applying words the user can no longer see or change is an invisible filter: must-include
@@ -33,6 +35,17 @@ const languageCacheReady = primeLanguageCache()
 let rescanTimer: ReturnType<typeof setTimeout> | undefined
 let domObserver: MutationObserver | undefined
 let hasStoppedForInvalidatedContext = false
+// The language selection as last logged. Logged on every change so a batch of "showing
+// again" lines in the console reads as what it is — the selection changing — rather than a
+// mystery.
+let loggedLanguageFilter: string | null = null
+
+function logLanguageFilter(selectedLanguages: Set<string>): void {
+  const current = selectedLanguages.size > 0 ? `[${Array.from(selectedLanguages).sort().join(', ')}]` : 'off'
+  if (current === loggedLanguageFilter) return
+  console.log(`ApplyW: language filter ${loggedLanguageFilter === null ? 'is' : 'changed to'} ${current}`)
+  loggedLanguageFilter = current
+}
 
 // This script now runs on all of linkedin.com (see manifest.config.ts), not just the two
 // job-search URLs it actually does anything on — LinkedIn is a single-page app, so reaching
@@ -99,6 +112,7 @@ async function scanForCards(): Promise<void> {
   }
   const mustIncludeWords = IS_KEYWORD_FILTER_ENABLED ? storedIncludeWords : NO_WORDS
   const mustExcludeWords = IS_KEYWORD_FILTER_ENABLED ? storedExcludeWords : NO_WORDS
+  logLanguageFilter(selectedLanguages)
 
   // Each card wrapped in its own try/catch: the new-style card layout (see jobCard.ts's
   // dual-DOM note) is reverse-engineered from a handful of real samples, not a stable
