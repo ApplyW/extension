@@ -16,6 +16,14 @@ import { primeLanguageCache } from './language'
 
 console.log('ApplyW loaded')
 
+// The Keywords panel isn't mounted while it's reworked, and its rules are switched off with
+// it. Applying words the user can no longer see or change is an invisible filter: must-include
+// in particular only bites once a description arrives, so listings vanished right after their
+// language was detected, with nothing on screen to explain why. Stored words are left
+// untouched — flip this and re-mount syncKeywordFilter to bring both back together.
+const IS_KEYWORD_FILTER_ENABLED = false
+const NO_WORDS = new Set<string>()
+
 // Languages detected in previous sessions, loaded once. Started here rather than awaited at
 // the call site so it overlaps with everything else, and awaited before the first scan that
 // could queue a lookup: a job whose language is already on record must never be paid for
@@ -74,9 +82,9 @@ async function scanForCards(): Promise<void> {
 
   await languageCacheReady
 
-  let hiddenJobIds, blockedCompanies, settings, selectedLanguages, mustIncludeWords, mustExcludeWords
+  let hiddenJobIds, blockedCompanies, settings, selectedLanguages, storedIncludeWords, storedExcludeWords
   try {
-    ;[hiddenJobIds, blockedCompanies, settings, selectedLanguages, mustIncludeWords, mustExcludeWords] =
+    ;[hiddenJobIds, blockedCompanies, settings, selectedLanguages, storedIncludeWords, storedExcludeWords] =
       await Promise.all([
         getHiddenJobIds(),
         getBlockedCompanies(),
@@ -89,6 +97,8 @@ async function scanForCards(): Promise<void> {
     stopForInvalidatedContext()
     return
   }
+  const mustIncludeWords = IS_KEYWORD_FILTER_ENABLED ? storedIncludeWords : NO_WORDS
+  const mustExcludeWords = IS_KEYWORD_FILTER_ENABLED ? storedExcludeWords : NO_WORDS
 
   // Each card wrapped in its own try/catch: the new-style card layout (see jobCard.ts's
   // dual-DOM note) is reverse-engineered from a handful of real samples, not a stable
@@ -122,10 +132,8 @@ async function scanForCards(): Promise<void> {
   }
   void injectFilterToggles(scheduleRescan)
   syncLanguageFilter(selectedLanguages, scheduleRescan)
-  // The Keywords filter is deliberately not shown for now — keywordFilter.ts is still here
-  // and still works, it just isn't mounted. Words already saved continue to hide matching
-  // jobs (applyHiddenState reads them regardless); there's simply no UI to change them
-  // until the feature is finished. Re-mount with syncKeywordFilter to bring it back.
+  // The Keywords filter is deliberately not mounted for now, and its rules are off with it —
+  // see IS_KEYWORD_FILTER_ENABLED. keywordFilter.ts is intact; re-mount with syncKeywordFilter.
   syncTopCardBlockButton(blockedCompanies, scheduleRescan)
 }
 
