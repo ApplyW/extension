@@ -36,7 +36,7 @@ page — no account, no server, no data leaving your browser.
 - **Block a company** — block it from a job card, or from the opened job; every listing from them disappears, immediately and from then on
 - **Keyword filter** *(temporarily off while reworked)* — require or exclude specific words from a job's title or description (e.g. only show listings mentioning "Java", or hide anything mentioning "Junior")
 - **Hide Applied / Hide Viewed** toggles, right next to LinkedIn's own filters (Date Posted, Experience level, ...)
-- **Language filter** — see only jobs written in the languages you actually read, picked from a searchable multi-select list. Detected locally from the real job description, not guessed from the title
+- **Language filter** — see only jobs written in the languages you actually read, picked from a searchable multi-select list. Listings with a clearly non-English title are sorted instantly from the title; switch that off in the popup if titles where you search are misleading. Detected locally from the real job description, not guessed from the title
 - **Hidden jobs list** — every job you've hidden, with its title, company, location and when you hid it. Bring back any single one, or all of them at once
 - **Blocked companies list** — everything you've blocked, unblockable in one click, with a search box once the list gets long
 - **Metrics** — see which of your filters is actually doing the work, ranked, with a breakdown of how many listings each excluded word caught. One click from the popup, shown on the [website](https://applyw.app/#metrics) and read straight out of your own browser
