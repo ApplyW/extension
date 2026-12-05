@@ -27,14 +27,14 @@ page — no account, no server, no data leaving your browser.
 > job pages aren't supported yet. Hide, Block, Hide Applied / Hide Viewed and
 > the Language filter all work on both pages — the only difference is that
 > Block sits on each job card on the newer design, rather than in the opened
-> job's detail pane. The Keywords filter is temporarily hidden while it's
-> reworked; words you saved earlier still apply.
+> job's detail pane. The Keywords filter is switched off while it's
+> reworked; words you saved earlier are kept and come back with it.
 
 ## Features
 
 - **Hide** any job with one click — it stays hidden across reloads
 - **Block a company** — block it from a job card, or from the opened job; every listing from them disappears, immediately and from then on
-- **Keyword filter** *(controls temporarily hidden while reworked)* — require or exclude specific words from a job's title or description (e.g. only show listings mentioning "Java", or hide anything mentioning "Junior")
+- **Keyword filter** *(temporarily off while reworked)* — require or exclude specific words from a job's title or description (e.g. only show listings mentioning "Java", or hide anything mentioning "Junior")
 - **Hide Applied / Hide Viewed** toggles, right next to LinkedIn's own filters (Date Posted, Experience level, ...)
 - **Language filter** — see only jobs written in the languages you actually read, picked from a searchable multi-select list. Detected locally from the real job description, not guessed from the title
 - **Hidden jobs list** — every job you've hidden, with its title, company, location and when you hid it. Bring back any single one, or all of them at once

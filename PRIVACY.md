@@ -34,6 +34,10 @@ It is bounded on purpose:
 - **Only once per listing, ever.** The detected language is saved on your
   device, so a job ApplyW has already read is never requested again — not in
   this session, and not in any later one.
+- **Not at all when the title already gives it away.** A job titled in a
+  language other than English is judged from its title alone, with no request.
+  Only jobs with an English or unclear title are looked up, since those are the
+  ones whose description might be in any language.
 - **Not at all when you open the job yourself.** Opening a listing makes
   LinkedIn load its description anyway; ApplyW reads that one and asks for
   nothing. This is also what keeps language detection working while it is
