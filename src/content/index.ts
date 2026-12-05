@@ -6,7 +6,7 @@ import {
   getSelectedLanguages,
   getSettings
 } from '../shared/storage'
-import { JOB_CARD_SELECTOR, applyHiddenState, getJobId, injectActionButtons } from './jobCard'
+import { JOB_CARD_SELECTOR, applyHiddenState, getJobId, getTitleLanguage, injectActionButtons } from './jobCard'
 import { queueDescriptionLookups } from './jobDescriptionLookup'
 import { injectFilterToggles } from './filterToggles'
 import { syncLanguageFilter } from './languageFilter'
@@ -96,15 +96,17 @@ async function scanForCards(): Promise<void> {
   // Without this, one bad card throwing here would abort the whole forEach — silently
   // skipping every card after it *and* the filter-pill injection below, which happens to
   // run after this loop in the same function.
-  const stillShowingJobIds: string[] = []
+  const needDescriptionJobIds: string[] = []
   document.querySelectorAll<HTMLElement>(JOB_CARD_SELECTOR).forEach((card) => {
     try {
       applyHiddenState(card, hiddenJobIds, blockedCompanies, settings, selectedLanguages, mustIncludeWords, mustExcludeWords)
       injectActionButtons(card)
       // Only cards still on screen are worth a description — one already hidden for another
-      // reason can't be un-hidden by what its description turns out to say.
+      // reason can't be un-hidden by what its description turns out to say. And a title that
+      // already settles the language makes the request pointless — unless must-include words
+      // are set, which can only ever be checked against the description itself.
       const jobId = card.style.display === 'none' ? null : getJobId(card)
-      if (jobId) stillShowingJobIds.push(jobId)
+      if (jobId && (mustIncludeWords.size > 0 || getTitleLanguage(card) === null)) needDescriptionJobIds.push(jobId)
     } catch (error) {
       console.error('ApplyW: failed to process a job card', error)
     }
@@ -116,7 +118,7 @@ async function scanForCards(): Promise<void> {
   // having such a filter set — with neither, nothing is ever requested. See
   // jobDescriptionLookup.ts for the budget and backoff that bound it.
   if (isNewStyleSearchPage() && (selectedLanguages.size > 0 || mustIncludeWords.size > 0)) {
-    queueDescriptionLookups(stillShowingJobIds, scheduleRescan)
+    queueDescriptionLookups(needDescriptionJobIds, scheduleRescan)
   }
   void injectFilterToggles(scheduleRescan)
   syncLanguageFilter(selectedLanguages, scheduleRescan)

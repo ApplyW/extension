@@ -46,10 +46,10 @@ const ABOUT_THE_JOB_URL =
   '&sduiid=com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob'
 const JOB_DETAILS_SCREEN_ID = 'com.linkedin.sdui.flagshipnav.jobs.SemanticJobDetails'
 
-// Sequential spacing, jittered. The reference implementation uses a flat 1.5s; the jitter
+// Sequential spacing, jittered between 0.1 and 1 s. The reference implementation uses a flat 1.5s; the jitter
 // keeps the average well under that without ever putting two lookups in flight together.
 const SPACING_MIN_MS = 100
-const SPACING_MAX_MS = 1500
+const SPACING_MAX_MS = 1000
 
 // There is no quota here any more, on purpose. The previous 30-per-5-minutes cap was
 // invented — inherited from a reference implementation, never measured — and it stopped

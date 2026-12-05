@@ -2,6 +2,7 @@ import { blockCompany, hideJob, type HiddenJob, type Settings } from '../shared/
 import { noteHide } from '../shared/metrics'
 import { ensureLanguageDetected, getCachedLanguage, hasDetectedLanguage } from './language'
 import { areLookupsPaused, isLookupPending } from './jobDescriptionLookup'
+import { detectLanguageFromTitle } from './titleLanguage'
 import { getJobDescription } from './jobDescriptions'
 
 // LinkedIn serves job search results from two URLs today (see manifest.config.ts): the
@@ -173,7 +174,12 @@ function createSpinner(): HTMLSpanElement {
 //   - a dash once detection ran and found nothing
 // A job in none of those — unknown, with no lookup coming, because no filter needs one or a
 // guard stopped the queue — gets no badge at all, rather than a spinner that never stops.
-function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, languageCode: string | null): void {
+function renderNewStyleLanguageBadge(
+  card: HTMLElement,
+  jobId: string | null,
+  languageCode: string | null,
+  isFromTitle: boolean
+): void {
   // Legacy cards also have a Dismiss button, so the actions row alone doesn't identify the
   // design — the absence of the legacy container is what does, same test injectActionButtons
   // uses.
@@ -181,7 +187,7 @@ function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, la
   const actionsContainer = getNewStyleDismissButton(card)?.parentElement
   if (!actionsContainer) return
 
-  const isDetected = jobId !== null && hasDetectedLanguage(jobId)
+  const isDetected = isFromTitle || (jobId !== null && hasDetectedLanguage(jobId))
   const isPending = jobId !== null && isLookupPending(jobId)
   // A job left unresolved because lookups are paused keeps its badge and turns into a "!".
   // Removing it would be the worst of the three options: the row looks identical to a job
@@ -249,9 +255,13 @@ function renderNewStyleLanguageBadge(card: HTMLElement, jobId: string | null, la
   badge.style.opacity = '0.75'
 
   const text = languageCode ?? '–'
-  const label = languageCode
-    ? `Job description detected as "${languageCode}"`
-    : "ApplyW couldn’t detect this job’s language"
+  // Says where the answer came from: a title-based call is a judgement made without reading
+  // the posting, and someone wondering why a job vanished deserves to know that.
+  const label = !languageCode
+    ? "ApplyW couldn’t detect this job’s language"
+    : isFromTitle
+      ? `Read from the job title as "${languageCode}"`
+      : `Job description detected as "${languageCode}"`
   if (badge.textContent !== text) badge.replaceChildren(text)
   if (badge.getAttribute('aria-label') !== label) {
     badge.setAttribute('aria-label', label)
@@ -277,6 +287,25 @@ export function getJobTitle(card: Element): string | null {
   const dismissLabel = getNewStyleDismissButton(card)?.getAttribute('aria-label')
   const match = dismissLabel?.match(NEW_DISMISS_LABEL_PATTERN)
   return match ? match[1].trim() : null
+}
+
+// Memoised by title text: the same handful of titles is classified on every rescan of every
+// recycled card. Cleared rather than evicted when it grows, since a fresh search is mostly
+// fresh titles anyway.
+const titleLanguageCache = new Map<string, string | null>()
+const TITLE_CACHE_LIMIT = 2000
+
+// The language a card's title clearly gives away, or null — null being the usual answer, and
+// the one that means "this job's description is still needed".
+export function getTitleLanguage(card: Element): string | null {
+  const title = getJobTitle(card)
+  if (!title) return null
+  const cached = titleLanguageCache.get(title)
+  if (cached !== undefined) return cached
+  if (titleLanguageCache.size >= TITLE_CACHE_LIMIT) titleLanguageCache.clear()
+  const language = detectLanguageFromTitle(title)
+  titleLanguageCache.set(title, language)
+  return language
 }
 
 // Companies are matched case-insensitively so "R+V Versicherung" and a differently-cased
@@ -586,18 +615,19 @@ export function applyHiddenState(
   const isHiddenApplied = settings.hideApplied && hasFooterState(card, 'Applied')
   const isHiddenViewed = settings.hideViewed && hasFooterState(card, 'Viewed')
 
-  // Detection (and the badge showing its result) only ever runs once pageBridge.ts hands
-  // over the job's full description (see jobDescriptions.ts) — a title is too short/
-  // unreliable to detect from, so a job simply shows no badge and is never language-
-  // filtered until its description actually arrives (from LinkedIn prefetching it, or the
-  // card being opened).
-  let detectedLanguage: string | null = null
+  // The description is the authority whenever there is one. Short of that, a title that is
+  // *clearly* not English is trusted (see titleLanguage.ts for why only that direction), and
+  // is what lets most non-English listings be filtered instantly without a request. A title
+  // guess is never stored, so it simply gives way the moment a description arrives.
+  let descriptionLanguage: string | null = null
   if (jobId) {
     const description = getJobDescription(jobId)
-    detectedLanguage = description ? ensureLanguageDetected(jobId, description) : (getCachedLanguage(jobId) ?? null)
+    descriptionLanguage = description ? ensureLanguageDetected(jobId, description) : (getCachedLanguage(jobId) ?? null)
   }
+  const titleLanguage = descriptionLanguage ? null : getTitleLanguage(card)
+  const detectedLanguage = descriptionLanguage ?? titleLanguage
   renderLanguageBadge(card, detectedLanguage)
-  renderNewStyleLanguageBadge(card, jobId, detectedLanguage)
+  renderNewStyleLanguageBadge(card, jobId, detectedLanguage, titleLanguage !== null)
 
   // Only hide on a positive, known mismatch — a job whose language hasn't resolved yet
   // (or couldn't be detected) stays visible rather than being hidden on missing data.
